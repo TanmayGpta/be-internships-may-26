@@ -6,7 +6,11 @@ const dbPath = process.env.DATABASE_URL || './data/signals.db';
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 const db = new Database(dbPath);
 
-// schema
+
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000'); 
+
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS signals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,14 +21,22 @@ CREATE TABLE IF NOT EXISTS signals (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_user_created ON signals(user_id, created_at);
+
+-- --- 2. ADD THE RATE LIMIT TABLE ---
+CREATE TABLE IF NOT EXISTS rate_limits (
+  user_id TEXT NOT NULL,
+  window_minute INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (user_id, window_minute)
+);
+-- -----------------------------------
 `);
 
-// failure simulation
 function maybeFail() {
   const rate = Number(process.env.DB_FAIL_RATE || 0);
   if (rate > 0 && Math.random() < rate) {
     const err = new Error('simulated_db_failure');
-    err.code = 'SQLITE_BUSY';
+    err.code = 'SQLITE_BUSY'; 
     throw err;
   }
 }
@@ -52,3 +64,5 @@ export function listSignals(userId, limit) {
   );
   return stmt.all(userId, limit);
 }
+
+export default db;

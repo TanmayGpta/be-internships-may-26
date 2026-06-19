@@ -1,5 +1,7 @@
 # Signals Challenge (Node.js + Fastify)
 
+> **Implementation Note:** Implemented atomic idempotency and concurrency-safe rate limits. See `SCALE.md` for the 10k RPS production architecture blueprint.
+
 Build a minimal production-leaning service that can **handle load**, **rate limit**, and **avoid duplicates** via idempotency.
 
 ## Endpoints (to keep)

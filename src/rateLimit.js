@@ -1,18 +1,26 @@
-const RATE = Number(process.env.RATE_LIMIT_PER_MIN || 5);
-const WINDOW_MS = 60_000;
-const buckets = new Map();
+// src/rateLimit.js
+import db from './db.js';
 
-export function checkAndConsume(userId, nowMs = Date.now()) {
-  const wStart = nowMs - WINDOW_MS;
-  const ent = buckets.get(userId) || { ts: nowMs, cnt: 0 };
-  if (ent.ts < wStart) {
-    ent.ts = nowMs;
-    ent.cnt = 0;
+export function checkRateLimit(userId) {
+  const minuteWindow = Math.floor(Date.now() / 60000);
+  const limit = parseInt(process.env.RATE_LIMIT_PER_MIN || '5', 10);
+
+  const stmt = db.prepare(`
+    INSERT INTO rate_limits (user_id, window_minute, count)
+    VALUES (?, ?, 1)
+    ON CONFLICT (user_id, window_minute) DO UPDATE 
+    SET count = rate_limits.count + 1
+    WHERE rate_limits.count < ?
+    RETURNING *;
+  `);
+
+  const result = stmt.get(userId, minuteWindow, limit);
+
+  if (!result) {
+    const error = new Error('Too Many Requests');
+    error.statusCode = 429;
+    throw error;
   }
-  ent.cnt += 1;
-  buckets.set(userId, ent);
-  const ok = ent.cnt <= RATE;
-  const resetMs = ent.ts + WINDOW_MS;
-  const remaining = Math.max(RATE - ent.cnt, 0);
-  return { ok, remaining, resetMs };
+  
+  return true;
 }
